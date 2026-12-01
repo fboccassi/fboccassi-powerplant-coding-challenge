@@ -4,7 +4,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-
 PlantType = Literal["gasfired", "turbojet", "windturbine"]
 
 
@@ -45,3 +44,19 @@ class ProductionPlanRequest(BaseModel):
     load: float = Field(ge=0)
     fuels: FuelPrices
     powerplants: list[PowerPlantInput]
+
+    @model_validator(mode="after")
+    def plant_names_must_be_unique(self) -> "ProductionPlanRequest":
+        names = [plant.name for plant in self.powerplants]
+        if len(names) != len(set(names)):
+            raise ValueError("powerplant names must be unique")
+        return self
+
+
+class PowerPlantOutput(BaseModel):
+    """Production assigned to one plant in the API response."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    name: str = Field(min_length=1)
+    p: float = Field(ge=0)

@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - run: ruff check .
+
+  docker:
+    name: Build and smoke-test Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t powerplant-api .
+      - name: Start container
+        run: docker run -d --name powerplant-api -p 8888:8888 powerplant-api
+      - name: Check API is listening on port 8888
+        run: |
+          for attempt in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:8888/openapi.json >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs powerplant-api
+          exit 1
+      - name: Stop container
+        if: always()
+        run: docker rm --force powerplant-api || true
